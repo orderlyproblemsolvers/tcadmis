@@ -1,308 +1,708 @@
 <template>
-  <div class="relative p-4 md:p-8 max-w-7xl mx-auto font-sans">
-    
-    <Transition
-      enter-active-class="transition duration-300 ease-out"
-      enter-from-class="transform -translate-y-5 opacity-0"
-      enter-to-class="transform translate-y-0 opacity-100"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="transform translate-y-0 opacity-100"
-      leave-to-class="transform -translate-y-5 opacity-0"
-    >
-      <div v-if="toastMessage" class="fixed top-6 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 rounded-xl shadow-2xl text-sm font-bold flex items-center gap-3 min-w-[300px] justify-center"
-        :class="toastType === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'">
-        <svg v-if="toastType === 'success'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
-          <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16Zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5Z" clip-rule="evenodd" />
-        </svg>
-        <span>{{ toastMessage }}</span>
-      </div>
-    </Transition>
-
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-      <div>
-        <h1 class="text-3xl font-black text-[#09033B] tracking-tight">Staff Directory</h1>
-        <p class="text-gray-500 mt-1">Manage {{ filteredStaff.length }} staff members.</p>
-      </div>
-      
-      <div class="flex items-center gap-3 w-full sm:w-auto">
-        <div class="relative flex-1 sm:w-64">
-           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 absolute left-3 top-3 text-gray-400">
-             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-           </svg>
-           <input 
-             v-model="searchQuery" 
-             type="text" 
-             placeholder="Search name or email..." 
-             class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-[#09033B] focus:ring-2 focus:ring-[#09033B]/20 outline-none text-sm shadow-sm transition-all"
-           />
-        </div>
-        <NuxtLink to="/admin/register" class="bg-[#09033B] text-white px-5 py-2.5 rounded-xl shadow-lg hover:bg-blue-900 text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all active:scale-95">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
-            <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
+  <div class="staff-page mx-auto w-full max-w-6xl p-4 pb-16 font-sans sm:p-8">
+    <!-- Toast -->
+    <Teleport to="body">
+      <Transition name="toast">
+        <div
+          v-if="toastMessage"
+          :role="toastType === 'error' ? 'alert' : 'status'"
+          :class="['toast', toastType === 'success' ? 'bg-green-700' : 'bg-red-700']"
+        >
+          <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="toastType === 'success' ? icons.check : icons.warn" />
           </svg>
-          <span class="hidden sm:inline">Add Staff</span>
+          <span>{{ toastMessage }}</span>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-4 sm:mb-8 md:flex-row md:items-end md:justify-between">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500">Administration</p>
+        <h1 class="display mt-1 text-3xl font-semibold text-[var(--brand)] sm:text-4xl">Staff directory</h1>
+        <p class="mt-1 text-sm text-gray-500 sm:text-base">
+          <span class="tabular-nums">{{ staffList.length }}</span>
+          {{ staffList.length === 1 ? 'staff member' : 'staff members' }} registered
+        </p>
+      </div>
+
+      <NuxtLink
+        to="/admin/register"
+        class="press inline-flex min-h-[48px] items-center justify-center gap-2 self-start rounded-xl bg-[var(--brand)] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--brand-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 md:self-auto"
+      >
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+        </svg>
+        Add staff
+      </NuxtLink>
+    </header>
+
+    <!-- Load error -->
+    <div
+      v-if="error"
+      role="alert"
+      class="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+    >
+      <span>We couldn’t load the staff directory. Check your connection and try again.</span>
+      <button type="button" class="press min-h-[44px] shrink-0 rounded-lg px-3 font-semibold underline" @click="refresh()">
+        Retry
+      </button>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="relative flex-1 sm:max-w-sm">
+        <label for="staff-search" class="sr-only">Search staff</label>
+        <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          id="staff-search"
+          v-model="searchQuery"
+          type="search"
+          autocomplete="off"
+          placeholder="Search name, email, phone, or degree…"
+          class="field h-11 w-full pl-10 pr-3"
+        />
+      </div>
+
+      <div v-if="roleOptions.length > 2" class="segmented self-start sm:self-auto" role="group" aria-label="Filter by role">
+        <button
+          v-for="opt in roleOptions"
+          :key="opt.value"
+          type="button"
+          :aria-pressed="roleFilter === opt.value"
+          :class="['segmented-btn', roleFilter === opt.value && 'is-active']"
+          @click="roleFilter = opt.value"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div v-if="pending" class="card divide-y divide-gray-100 overflow-hidden" aria-busy="true" aria-label="Loading staff directory">
+      <div v-for="n in 5" :key="n" class="flex items-center gap-4 px-5 py-4">
+        <div class="skeleton h-11 w-11 shrink-0 !rounded-full"></div>
+        <div class="flex-1 space-y-2">
+          <div class="skeleton h-4 w-40"></div>
+          <div class="skeleton h-3 w-52"></div>
+        </div>
+        <div class="skeleton hidden h-6 w-16 sm:block"></div>
+      </div>
+    </div>
+
+    <!-- Staff Roster -->
+    <section v-else class="card overflow-hidden" aria-label="Staff list">
+      <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50/80 px-4 py-2.5 sm:px-5">
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500">
+          <span v-if="filteredStaff.length === staffList.length">Staff members</span>
+          <span v-else class="tabular-nums">Showing {{ filteredStaff.length }} of {{ staffList.length }}</span>
+        </p>
+        <p class="hidden text-xs font-semibold uppercase tracking-wider text-gray-500 md:block">Qualification</p>
+      </div>
+
+      <ul v-if="filteredStaff.length" class="divide-y divide-gray-100">
+        <li
+          v-for="staff in filteredStaff"
+          :key="staff.id"
+          class="staff-row group relative flex items-center justify-between gap-3 px-4 py-3 sm:px-5"
+        >
+          <!-- Identity & Contact -->
+          <div class="flex min-w-0 flex-1 items-center gap-3.5">
+            <div class="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-[var(--brand-50)] ring-2 ring-white shadow-xs">
+              <img
+                v-if="staff.photo_url"
+                :src="staff.photo_url"
+                :alt="`Photo of ${staff.full_name}`"
+                class="h-full w-full object-cover"
+              />
+              <div
+                v-else
+                class="flex h-full w-full items-center justify-center text-xs font-bold uppercase text-[var(--brand)]"
+                aria-hidden="true"
+              >
+                {{ initials(staff.full_name) }}
+              </div>
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  class="truncate text-left text-[15px] font-semibold text-gray-900 after:absolute after:inset-0 after:content-[''] group-hover:text-[var(--brand)] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--brand)]"
+                  @click="openEdit(staff)"
+                >
+                  {{ staff.full_name }}
+                </button>
+                <span class="rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-600">
+                  {{ staff.role }}
+                </span>
+              </div>
+
+              <p class="mt-0.5 truncate text-xs text-gray-500">
+                <span>{{ staff.email }}</span>
+                <span v-if="staff.phone" class="mx-1.5 text-gray-300" aria-hidden="true">·</span>
+                <span v-if="staff.phone" class="tabular-nums">{{ staff.phone }}</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Qualification & Action -->
+          <div class="flex shrink-0 items-center gap-3">
+            <span
+              v-if="staff.qualification"
+              class="hidden rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 sm:inline-flex"
+            >
+              {{ staff.qualification }}
+            </span>
+            <span v-else class="hidden text-xs text-gray-400 sm:inline">Not set</span>
+
+            <svg
+              class="chevron h-4 w-4 text-gray-400"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </li>
+      </ul>
+
+      <!-- Empty: no staff at all -->
+      <div v-else-if="staffList.length === 0" class="flex flex-col items-center px-6 py-16 text-center">
+        <div class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--brand-50)] text-[var(--brand)]">
+          <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M10 11a4 4 0 100-8 4 4 0 000 8zM21 20v-1a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+          </svg>
+        </div>
+        <h2 class="text-lg font-semibold text-gray-900">No staff registered yet</h2>
+        <p class="mt-1 max-w-xs text-sm text-gray-500">Add your first teacher or administrator to get started.</p>
+        <NuxtLink
+          to="/admin/register"
+          class="press mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-[var(--brand)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-hover)]"
+        >
+          Add staff
         </NuxtLink>
       </div>
-    </div>
 
-    <div v-if="pending" class="text-center py-20">
-       <div class="animate-spin rounded-full h-10 w-10 border-4 border-gray-200 border-t-[#09033B] mx-auto"></div>
-    </div>
-
-    <div v-else-if="filteredStaff.length === 0" class="text-center py-20 bg-white rounded-2xl border-2 border-dashed border-gray-200">
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-12 h-12 text-gray-300 mx-auto mb-3">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
-      </svg>
-      <h3 class="text-lg font-bold text-gray-900 tracking-tight">No staff found</h3>
-      <p class="text-gray-400 text-sm">Try adjusting your search criteria.</p>
-    </div>
-
-    <div v-else class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-100">
-          <thead class="bg-gray-50/50 text-left">
-            <tr>
-              <th class="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Identity</th>
-              <th class="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Contact</th>
-              <th class="px-6 py-4 text-xs font-black text-gray-400 uppercase tracking-widest">Qualification</th>
-              <th class="relative px-6 py-4"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-50 bg-white">
-            <tr 
-              v-for="staff in filteredStaff" 
-              :key="staff.id" 
-              class="hover:bg-blue-50/30 transition-all cursor-pointer group"
-              @click="openEdit(staff)"
-            >
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="flex items-center">
-                  <div class="flex-shrink-0 h-11 w-11 rounded-full border-2 border-white shadow-sm overflow-hidden bg-[#09033B]">
-                    <img v-if="staff.photo_url" :src="staff.photo_url" class="h-full w-full object-cover" />
-                    <div v-else class="h-full w-full flex items-center justify-center text-white font-black text-sm uppercase">
-                      {{ staff.full_name.charAt(0) }}
-                    </div>
-                  </div>
-                  <div class="ml-4">
-                    <div class="text-sm font-black text-gray-900 group-hover:text-[#09033B] transition-colors">{{ staff.full_name }}</div>
-                    <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider bg-gray-100 px-1.5 py-0.5 rounded inline-block mt-1">{{ staff.role }}</div>
-                  </div>
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="text-sm font-medium text-gray-900">{{ staff.email }}</div>
-                <div class="text-xs text-gray-500 mt-0.5">{{ staff.phone || '--' }}</div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <span v-if="staff.qualification" class="px-2.5 py-1 text-[10px] font-black rounded-full bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide">
-                  {{ staff.qualification }}
-                </span>
-                <span v-else class="text-gray-300 text-xs italic">Not set</span>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium" @click.stop>
-                 <button @click="openEdit(staff)" class="text-gray-400 hover:text-[#09033B] p-2 rounded-lg hover:bg-gray-100 transition-all">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" />
-                    </svg>
-                 </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- Empty: search/filter hides everything -->
+      <div v-else class="flex flex-col items-center px-6 py-14 text-center">
+        <h2 class="text-base font-semibold text-gray-900">No matching staff</h2>
+        <p class="mt-1 text-sm text-gray-500">Try a different search term or clear your filters.</p>
+        <button type="button" class="press mt-4 min-h-[44px] rounded-lg px-4 text-sm font-semibold text-[var(--brand)] underline" @click="clearFilters">
+          Clear filters
+        </button>
       </div>
-    </div>
+    </section>
 
-    <div v-if="showEditModal" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
-      <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity" @click="showEditModal = false"></div>
-
-      <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-        <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-2xl flex flex-col max-h-[90vh]">
-          
-          <div class="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 sticky top-0 z-10">
-            <div>
-              <h3 class="text-xl font-black text-[#09033B] tracking-tight">Edit Staff Profile</h3>
-              <p class="text-xs text-gray-500">Update system access and bio-data.</p>
+    <!-- Edit Staff Modal -->
+    <Teleport to="body">
+      <Transition name="modal">
+        <div v-if="showEditModal" class="modal-root" @mousedown.self="attemptCloseEdit">
+          <div
+            class="modal-panel modal-panel-lg flex max-h-[90vh] flex-col"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-staff-title"
+          >
+            <!-- Modal Header -->
+            <div class="flex shrink-0 items-center justify-between bg-[var(--brand)] px-5 py-3.5 sm:px-6">
+              <div>
+                <h2 id="edit-staff-title" class="text-base font-semibold text-white">Edit staff profile</h2>
+                <p class="text-xs text-white/75">Update system access and bio-data</p>
+              </div>
+              <button
+                type="button"
+                class="press -mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-white/80 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                aria-label="Close"
+                @click="attemptCloseEdit"
+              >
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
             </div>
-            <button @click="showEditModal = false" class="text-gray-400 hover:text-gray-900 transition-colors p-2 rounded-full hover:bg-gray-200">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
 
-          <div class="p-6 md:p-8 overflow-y-auto">
-            <form id="edit-form" @submit.prevent="updateStaff" class="space-y-8">
-              
-              <div class="flex flex-col sm:flex-row gap-8">
-                <div class="w-full sm:w-1/3 flex flex-col items-center text-center">
-                   <div class="h-28 w-28 rounded-full bg-gray-50 flex items-center justify-center overflow-hidden border-4 border-white shadow-xl mb-4">
-                      <img v-if="editingStaff.photo_url" :src="editingStaff.photo_url" class="h-full w-full object-cover" />
-                      <span v-else class="text-4xl font-black text-gray-200">{{ editingStaff.full_name?.charAt(0) }}</span>
-                   </div>
-                   <p class="text-[10px] text-gray-400 font-bold uppercase leading-tight bg-gray-100 p-2 rounded-lg">Photo Locked<br>Re-register to change image</p>
-                </div>
+            <!-- Modal Body -->
+            <div class="overflow-y-auto p-5 sm:p-6">
+              <form id="edit-staff-form" class="space-y-6" @submit.prevent="updateStaff">
+                <div class="flex flex-col gap-6 sm:flex-row">
+                  <!-- Avatar Column -->
+                  <div class="flex shrink-0 flex-col items-center text-center sm:w-36">
+                    <div class="h-24 w-24 overflow-hidden rounded-full bg-[var(--brand-50)] shadow-md ring-4 ring-white">
+                      <img v-if="editingStaff.photo_url" :src="editingStaff.photo_url" :alt="editingStaff.full_name" class="h-full w-full object-cover" />
+                      <div v-else class="flex h-full w-full items-center justify-center text-2xl font-bold uppercase text-[var(--brand)]">
+                        {{ initials(editingStaff.full_name) }}
+                      </div>
+                    </div>
+                    <p class="mt-3 rounded-lg bg-gray-100 px-2.5 py-1.5 text-[11px] leading-snug text-gray-600">
+                      Photo locked.<br />Re-register to update.
+                    </p>
+                  </div>
 
-                <div class="w-full sm:w-2/3 space-y-5">
-                   <div>
-                      <label class="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5">Full Name</label>
-                      <input v-model="editingStaff.full_name" class="w-full border border-gray-200 p-3 rounded-xl text-sm font-bold focus:ring-2 focus:ring-[#09033B]/10 focus:border-[#09033B] outline-none transition-all" required />
-                   </div>
-                   <div>
-                      <label class="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5">Email (Login ID)</label>
-                      <input v-model="editingStaff.email" type="email" class="w-full border border-gray-200 p-3 rounded-xl text-sm font-bold focus:ring-2 focus:ring-[#09033B]/10 focus:border-[#09033B] outline-none transition-all" required />
-                   </div>
-                   <div class="grid grid-cols-2 gap-4">
+                  <!-- Fields Column -->
+                  <div class="min-w-0 flex-1 space-y-4">
+                    <div>
+                      <label for="s-name" class="label">Full name</label>
+                      <input id="s-name" ref="nameInput" v-model="editingStaff.full_name" required autocomplete="off" class="field h-11 w-full px-3" />
+                    </div>
+
+                    <div>
+                      <label for="s-email" class="label">Email (login ID)</label>
+                      <input id="s-email" v-model="editingStaff.email" type="email" required autocomplete="off" class="field h-11 w-full px-3" />
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
-                         <label class="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5">Phone</label>
-                         <input v-model="editingStaff.phone" class="w-full border border-gray-200 p-3 rounded-xl text-sm font-bold focus:ring-2 focus:ring-[#09033B]/10 focus:border-[#09033B] outline-none" />
+                        <label for="s-phone" class="label">Phone</label>
+                        <input id="s-phone" v-model="editingStaff.phone" type="tel" autocomplete="off" class="field h-11 w-full px-3" />
                       </div>
                       <div>
-                         <label class="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5">Qualification</label>
-                         <select v-model="editingStaff.qualification" class="w-full border border-gray-200 p-3 rounded-xl text-sm font-bold bg-white focus:ring-2 focus:ring-[#09033B]/10 focus:border-[#09033B] outline-none">
-                           <option>NCE</option><option>B.Ed</option><option>B.Sc</option><option>M.Sc</option><option>PhD</option><option>SSCE</option>
-                         </select>
+                        <label for="s-qual" class="label">Qualification</label>
+                        <select id="s-qual" v-model="editingStaff.qualification" class="field h-11 w-full px-3">
+                          <option value="">Select…</option>
+                          <option v-for="q in qualifications" :key="q" :value="q">{{ q }}</option>
+                        </select>
                       </div>
-                   </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div class="bg-[#09033B]/5 p-5 rounded-2xl border border-[#09033B]/10">
-                 <h4 class="text-xs font-black text-[#09033B] uppercase tracking-widest mb-4 flex items-center gap-2">
-                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
-                     <path fill-rule="evenodd" d="M10 18a8 8 0 1 00-16 8 8 0 0 00 16Zm.75-11.25a.75.75 0 0 0-1.5 0v2.5h-2.5a.75.75 0 0 0 0 1.5h2.5v2.5a.75.75 0 0 0 1.5 0v-2.5h2.5a.75.75 0 0 0 0-1.5h-2.5v-2.5Z" clip-rule="evenodd" />
-                   </svg>
-                   Guarantor Details
-                 </h4>
-                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="md:col-span-2">
-                       <label class="block text-[10px] font-black text-gray-400 uppercase mb-1">Full Name</label>
-                       <input v-model="editingStaff.guarantor_name" class="w-full border border-gray-200 p-2.5 rounded-lg text-sm bg-white focus:border-[#09033B] outline-none" />
+                <!-- Guarantor Section -->
+                <fieldset class="space-y-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4">
+                  <legend class="label !mb-0 px-1 text-[var(--brand)]">Guarantor details</legend>
+                  <div>
+                    <label for="g-name" class="label">Full name</label>
+                    <input id="g-name" v-model="editingStaff.guarantor_name" autocomplete="off" class="field h-11 w-full px-3" />
+                  </div>
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label for="g-phone" class="label">Phone</label>
+                      <input id="g-phone" v-model="editingStaff.guarantor_phone" type="tel" autocomplete="off" class="field h-11 w-full px-3" />
                     </div>
                     <div>
-                       <label class="block text-[10px] font-black text-gray-400 uppercase mb-1">Phone</label>
-                       <input v-model="editingStaff.guarantor_phone" class="w-full border border-gray-200 p-2.5 rounded-lg text-sm bg-white focus:border-[#09033B] outline-none" />
+                      <label for="g-rel" class="label">Relationship</label>
+                      <input id="g-rel" v-model="editingStaff.guarantor_rel" autocomplete="off" class="field h-11 w-full px-3" />
                     </div>
-                    <div>
-                       <label class="block text-[10px] font-black text-gray-400 uppercase mb-1">Relationship</label>
-                       <input v-model="editingStaff.guarantor_rel" class="w-full border border-gray-200 p-2.5 rounded-lg text-sm bg-white focus:border-[#09033B] outline-none" />
-                    </div>
-                 </div>
-              </div>
-            </form>
-          </div>
+                  </div>
+                </fieldset>
+              </form>
+            </div>
 
-          <div class="px-6 py-5 border-t border-gray-100 bg-gray-50 flex flex-col sm:flex-row justify-between items-center gap-4 sticky bottom-0 z-10">
-            <button type="button" @click="handleDelete(editingStaff)" class="w-full sm:w-auto text-red-600 hover:bg-red-50 px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all border border-transparent hover:border-red-100">
-               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-                 <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-               </svg>
-               Delete Account
-            </button>
-            <div class="flex gap-3 w-full sm:w-auto">
-               <button @click="showEditModal = false" class="flex-1 sm:flex-none px-6 py-2.5 text-gray-500 hover:text-gray-900 font-bold text-sm transition-all border border-gray-200 rounded-xl hover:bg-white active:scale-95">Cancel</button>
-               <button type="submit" form="edit-form" :disabled="isSubmitting" class="flex-1 sm:flex-none bg-[#09033B] text-white px-8 py-2.5 rounded-xl shadow-lg hover:bg-blue-900 font-black text-sm transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50">
-                  <svg v-if="isSubmitting" class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            <!-- Modal Footer -->
+            <div class="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <button
+                type="button"
+                class="press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                @click="showDeleteConfirm = true"
+              >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                  <path :d="icons.trash" />
+                </svg>
+                Delete account
+              </button>
+
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  class="press min-h-[44px] flex-1 rounded-xl px-4 text-sm font-medium text-gray-700 hover:bg-gray-200/70 sm:flex-none"
+                  @click="attemptCloseEdit"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="edit-staff-form"
+                  :disabled="!isDirty || isSubmitting"
+                  class="press inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                >
+                  <svg v-if="isSubmitting" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity="0.3" />
+                    <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
                   </svg>
-                  {{ isSubmitting ? 'Saving...' : 'Save Changes' }}
-               </button>
+                  {{ isSubmitting ? 'Saving…' : 'Save changes' }}
+                </button>
+              </div>
             </div>
           </div>
-
         </div>
-      </div>
-    </div>
+      </Transition>
 
+      <!-- Delete Confirmation Dialog -->
+      <Transition name="modal">
+        <div v-if="showDeleteConfirm" class="modal-root z-[60]" @mousedown.self="showDeleteConfirm = false">
+          <div class="modal-panel max-w-sm" role="alertdialog" aria-modal="true" aria-labelledby="del-staff-title" aria-describedby="del-staff-desc">
+            <div class="p-5 sm:p-6">
+              <div class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-100 text-red-700">
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                  <path :d="icons.trash" />
+                </svg>
+              </div>
+              <h2 id="del-staff-title" class="text-lg font-semibold text-gray-900">
+                Delete {{ editingStaff.full_name }}?
+              </h2>
+              <p id="del-staff-desc" class="mt-2 text-sm text-gray-600">
+                This permanently removes their staff profile and login access. This action cannot be undone.
+              </p>
+              <div class="mt-6 flex justify-end gap-2">
+                <button
+                  type="button"
+                  class="press min-h-[44px] rounded-xl px-4 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                  @click="showDeleteConfirm = false"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  :disabled="isSubmitting"
+                  class="press min-h-[44px] rounded-xl bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                  @click="confirmDelete"
+                >
+                  {{ isSubmitting ? 'Deleting…' : 'Delete account' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup>
 definePageMeta({ layout: 'admin' })
 
-// --- UI STATE ---
-const searchQuery = ref('')
-const showEditModal = ref(false)
-const isSubmitting = ref(false)
-const editingStaff = ref<any>({})
+const qualifications = ['NCE', 'B.Ed', 'B.Sc', 'M.Sc', 'PhD', 'SSCE']
 
-// Toast Logic
-const toastMessage = ref('')
-const toastType = ref<'success' | 'error'>('success')
-const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
-  toastMessage.value = msg
-  toastType.value = type
-  setTimeout(() => { toastMessage.value = '' }, 3000)
+const icons = {
+  check: 'M5 13l4 4L19 7',
+  warn: 'M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z',
+  trash: 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0'
 }
 
-// --- DATA FETCHING ---
-const { data: staffList, pending, refresh } = await useFetch('/api/admin/teachers', {
-  transform: (data: any) => data || []
+// --- Toast ---
+const toastMessage = ref('')
+const toastType = ref('success')
+let toastTimer
+const showToast = (msg, type = 'success') => {
+  clearTimeout(toastTimer)
+  toastMessage.value = msg
+  toastType.value = type
+  toastTimer = setTimeout(() => { toastMessage.value = '' }, 3200)
+}
+
+// --- State ---
+const searchQuery = ref('')
+const roleFilter = ref('all')
+const showEditModal = ref(false)
+const showDeleteConfirm = ref(false)
+const isSubmitting = ref(false)
+const editingStaff = ref({})
+const originalSnapshot = ref('')
+const nameInput = ref(null)
+
+// --- Data ---
+const { data: staffList, pending, error, refresh } = await useFetch('/api/admin/teachers', {
+  transform: (res) => Array.isArray(res) ? res : []
 })
 
-// Search Filtering
+const roleOptions = computed(() => {
+  const uniqueRoles = [...new Set(staffList.value.map((s) => s.role).filter(Boolean))]
+  return [
+    { label: 'All', value: 'all' },
+    ...uniqueRoles.map((r) => ({ label: r.charAt(0).toUpperCase() + r.slice(1), value: r }))
+  ]
+})
+
 const filteredStaff = computed(() => {
-  if (!searchQuery.value) return staffList.value
-  const lowerQuery = searchQuery.value.toLowerCase()
-  return staffList.value.filter((s: any) => 
-    s.full_name.toLowerCase().includes(lowerQuery) || 
-    s.email.toLowerCase().includes(lowerQuery)
-  )
+  const q = searchQuery.value.trim().toLowerCase()
+  return staffList.value.filter((s) => {
+    if (roleFilter.value !== 'all' && s.role !== roleFilter.value) return false
+    if (!q) return true
+    return [s.full_name, s.email, s.phone, s.qualification]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q)
+  })
 })
 
-// --- ACTIONS ---
-const openEdit = (staff: any) => {
-  editingStaff.value = { ...staff }
+const isDirty = computed(() =>
+  showEditModal.value && JSON.stringify(editingStaff.value) !== originalSnapshot.value
+)
+
+// --- Helpers ---
+const initials = (name = '') =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || '?'
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  roleFilter.value = 'all'
+}
+
+// --- Actions ---
+const openEdit = (staff) => {
+  editingStaff.value = JSON.parse(JSON.stringify(staff))
+  originalSnapshot.value = JSON.stringify(editingStaff.value)
   showEditModal.value = true
 }
 
+const attemptCloseEdit = () => {
+  if (isDirty.value && !confirm('Discard your unsaved changes?')) return
+  showEditModal.value = false
+  showDeleteConfirm.value = false
+}
+
 const updateStaff = async () => {
+  if (!isDirty.value) return
   isSubmitting.value = true
   try {
     await $fetch('/api/admin/staff-manage', {
       method: 'POST',
       body: { action: 'update', ...editingStaff.value }
     })
-    showToast('Staff profile updated successfully', 'success')
+    showToast('Staff profile updated', 'success')
     showEditModal.value = false
-    refresh()
-  } catch (e: any) {
+    await refresh()
+  } catch (e) {
     showToast(e.data?.message || 'Update failed', 'error')
   } finally {
     isSubmitting.value = false
   }
 }
 
-const handleDelete = async (staff: any) => {
-  if (!confirm(`Are you sure you want to PERMANENTLY delete ${staff.full_name}?`)) return
-
+const confirmDelete = async () => {
   isSubmitting.value = true
   try {
     await $fetch('/api/admin/staff-manage', {
       method: 'POST',
-      body: { action: 'delete', id: staff.id }
+      body: { action: 'delete', id: editingStaff.value.id }
     })
-    
-    showToast('Staff member deleted', 'success')
-    
-    // Refresh UI
+    showDeleteConfirm.value = false
     showEditModal.value = false
+    showToast('Staff member deleted', 'success')
     await refresh()
-    
-  } catch (e: any) {
+  } catch (e) {
     showToast(e.data?.message || 'Failed to delete staff', 'error')
   } finally {
     isSubmitting.value = false
   }
 }
+
+// --- Modal Accessibility ---
+const anyModalOpen = computed(() => showEditModal.value || showDeleteConfirm.value)
+
+watch(showEditModal, async (open) => {
+  if (open) {
+    await nextTick()
+    nameInput.value?.focus()
+  }
+})
+
+watch(anyModalOpen, (open) => {
+  if (typeof document !== 'undefined') document.body.style.overflow = open ? 'hidden' : ''
+})
+
+const onKeydown = (e) => {
+  if (e.key !== 'Escape') return
+  if (showDeleteConfirm.value) showDeleteConfirm.value = false
+  else if (showEditModal.value) attemptCloseEdit()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  if (typeof document !== 'undefined') document.body.style.overflow = ''
+  clearTimeout(toastTimer)
+})
 </script>
 
 <style scoped>
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+/* ---------- Tokens ---------- */
+.staff-page {
+  --brand: #09033b;
+  --brand-hover: #170e63;
+  --brand-50: #f2f1fa;
+  --brand-100: #e4e2f5;
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
 }
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+
+.display {
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+}
+
+.card {
+  border-radius: 1rem;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+/* ---------- Press feedback ---------- */
+.press {
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
+}
+.press:active:not(:disabled) { transform: scale(0.97); }
+
+/* ---------- Inputs & Segmented Control ---------- */
+.label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #4b5563;
+}
+.field {
+  border-radius: 0.75rem;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  font-size: 0.875rem;
+  color: #111827;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.field::placeholder { color: #6b7280; }
+.field:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgb(9 3 59 / 0.15);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  border-radius: 0.75rem;
+  background: #eceef2;
+  padding: 3px;
+}
+.segmented-btn {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  border-radius: 0.6rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #4b5563;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-out), color 150ms ease-out, box-shadow 180ms var(--ease-out);
+}
+.segmented-btn:hover { color: var(--brand); }
+.segmented-btn.is-active {
+  background: #fff;
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.segmented-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* ---------- Rows ---------- */
+.staff-row { transition: background-color 150ms ease-out; }
+.staff-row:hover { background: var(--brand-50); }
+.staff-row:active { background: var(--brand-100); }
+
+.chevron { transition: transform 200ms var(--ease-out), color 150ms ease-out; }
+.staff-row:hover .chevron { transform: translateX(3px); color: var(--brand); }
+
+/* ---------- Skeleton ---------- */
+.skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(100deg, #eceef2 30%, #f7f8fa 50%, #eceef2 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -80% 0; }
+}
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 100;
+  display: flex;
+  max-width: calc(100vw - 2rem);
+  translate: -50% 0;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: 0.9rem;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+.toast-enter-active { transition: transform 320ms var(--ease-out), opacity 200ms ease-out; }
+.toast-leave-active { transition: transform 200ms var(--ease-out), opacity 150ms ease-in; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-16px); }
+
+/* ---------- Modals ---------- */
+.modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(9 3 59 / 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.modal-panel {
+  width: 100%;
+  max-width: 28rem;
+  overflow: hidden;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: #fff;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.modal-panel-lg { max-width: 40rem; }
+@media (min-width: 640px) {
+  .modal-root { align-items: center; padding: 1rem; }
+  .modal-panel { border-radius: 1.25rem; padding-bottom: 0; }
+}
+.modal-enter-active { transition: opacity 220ms ease-out; }
+.modal-enter-active .modal-panel { transition: transform 380ms var(--ease-out), opacity 220ms ease-out; }
+.modal-leave-active { transition: opacity 180ms ease-out; }
+.modal-leave-active .modal-panel { transition: transform 240ms var(--ease-out), opacity 180ms ease-out; }
+.modal-enter-from, .modal-leave-to { opacity: 0; }
+.modal-enter-from .modal-panel, .modal-leave-to .modal-panel { opacity: 0; transform: translateY(28px) scale(0.98); }
+
+/* ---------- Accessibility preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  .press:active:not(:disabled) { transform: none; }
+  .chevron, .staff-row:hover .chevron { transform: none; transition: none; }
+  .toast-enter-active, .toast-leave-active,
+  .modal-enter-active, .modal-leave-active,
+  .modal-enter-active .modal-panel, .modal-leave-active .modal-panel { transition: opacity 150ms ease; }
+  .toast-enter-from, .toast-leave-to,
+  .modal-enter-from .modal-panel, .modal-leave-to .modal-panel { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .modal-root { background: rgb(9 3 59 / 0.75); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .card { border-color: #6b7280; }
 }
 </style>

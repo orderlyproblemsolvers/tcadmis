@@ -1,210 +1,362 @@
 <template>
-  <div class="space-y-6">
+  <div class="dashboard-page mx-auto w-full max-w-6xl p-4 pb-16 font-sans sm:p-8">
     <UiToast />
 
-    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-6">
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-4 sm:mb-8 md:flex-row md:items-end md:justify-between">
       <div>
-        <h1 class="text-3xl font-black text-[#09033B] ">Academic Overview</h1>
-        <p class="text-gray-500 mt-1">Manage class allocations and staff assignments.</p>
-        
-        <div class="flex gap-3 mt-4">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-            <span class="font-bold mr-1">{{ stats.totalStudents }}</span> Students
-          </span>
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-            <span class="font-bold mr-1">{{ stats.totalClasses }}</span> Classes
-          </span>
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium" :class="stats.unassignedCount > 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'">
-            {{ stats.unassignedCount }} Unassigned Classes
-          </span>
-        </div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500">Administration</p>
+        <h1 class="display mt-1 text-3xl font-semibold text-[var(--brand)] sm:text-4xl">Academic overview</h1>
+        <p class="mt-1 text-sm text-gray-500 sm:text-base">Manage class rosters and teacher allocations.</p>
       </div>
 
-      <div class="bg-gray-100 p-1 rounded-lg flex self-start md:self-auto">
-        <button 
-          v-for="tab in ['classes', 'teachers']" 
-          :key="tab"
-          @click="activeTab = tab"
-          class="px-4 py-2 text-sm font-medium rounded-md transition-all capitalize"
-          :class="activeTab === tab ? 'bg-white text-[#09033B] shadow-sm ring-1 ring-gray-200' : 'text-gray-500 hover:text-gray-700'"
+      <!-- View Switcher -->
+      <div class="segmented self-start md:self-auto" role="tablist" aria-label="Dashboard view">
+        <button
+          v-for="tab in tabs"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.value"
+          :class="['segmented-btn', activeTab === tab.value && 'is-active']"
+          @click="activeTab = tab.value"
         >
-          {{ tab }}
+          {{ tab.label }}
+          <span class="ml-1.5 rounded-full bg-gray-200/80 px-1.5 py-0.5 text-[11px] tabular-nums text-gray-700">
+            {{ tab.count }}
+          </span>
         </button>
       </div>
+    </header>
+
+    <!-- Load error -->
+    <div
+      v-if="error"
+      role="alert"
+      class="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+    >
+      <span>We couldn’t load the dashboard stats. Check your connection and try again.</span>
+      <button type="button" class="press min-h-[44px] shrink-0 rounded-lg px-3 font-semibold underline" @click="refresh()">
+        Retry
+      </button>
     </div>
 
-    <div v-if="activeTab === 'classes'" class="flex flex-col sm:flex-row gap-4 justify-between items-center bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-      <div class="relative w-full sm:w-72">
-        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <UIcon name="i-heroicons-magnifying-glass" class="h-5 w-5 text-gray-400" />
-        </div>
-        <input 
-          v-model="searchQuery" 
-          type="text" 
-          placeholder="Search classes..." 
-          class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-[#09033B] focus:border-[#09033B] sm:text-sm"
-        />
-        <button 
-          v-if="searchQuery" 
-          @click="searchQuery = ''"
-          class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
-        >
-          <UIcon name="i-heroicons-x-mark" class="h-4 w-4" />
-        </button>
+    <!-- KPI Strip -->
+    <section aria-label="Key metrics" class="mb-6 grid grid-cols-2 gap-3 sm:mb-8 lg:grid-cols-4 lg:gap-4">
+      <div class="stat-card">
+        <p class="stat-label">Total students</p>
+        <p v-if="!pending" class="stat-value text-[var(--brand)]">{{ stats.totalStudents }}</p>
+        <div v-else class="skeleton mt-2 h-8 w-16"></div>
       </div>
 
-      <div class="flex gap-2">
-        <button 
-          v-for="filter in filters" 
+      <div class="stat-card">
+        <p class="stat-label">Active classes</p>
+        <p v-if="!pending" class="stat-value text-gray-900">{{ stats.totalClasses }}</p>
+        <div v-else class="skeleton mt-2 h-8 w-12"></div>
+      </div>
+
+      <div class="stat-card">
+        <p class="stat-label">Teaching staff</p>
+        <p v-if="!pending" class="stat-value text-gray-900">{{ stats.totalTeachers }}</p>
+        <div v-else class="skeleton mt-2 h-8 w-12"></div>
+      </div>
+
+      <button
+        type="button"
+        class="stat-card press text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+        :class="stats.unassignedCount > 0 ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-50' : 'border-emerald-200 bg-emerald-50/50'"
+        @click="jumpToUnassigned"
+      >
+        <div class="flex items-center justify-between">
+          <p class="stat-label" :class="stats.unassignedCount > 0 ? 'text-amber-900' : 'text-emerald-800'">
+            Needs teacher
+          </p>
+          <span
+            v-if="stats.unassignedCount > 0"
+            class="h-2 w-2 rounded-full bg-amber-500"
+            aria-hidden="true"
+          ></span>
+        </div>
+        <p
+          v-if="!pending"
+          class="stat-value"
+          :class="stats.unassignedCount > 0 ? 'text-amber-800' : 'text-emerald-700'"
+        >
+          {{ stats.unassignedCount }}
+        </p>
+        <div v-else class="skeleton mt-2 h-8 w-10"></div>
+      </button>
+    </section>
+
+    <!-- Toolbar -->
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="relative flex-1 sm:max-w-sm">
+        <label for="overview-search" class="sr-only">
+          {{ activeTab === 'classes' ? 'Search classes or teachers' : 'Search staff' }}
+        </label>
+        <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          id="overview-search"
+          v-model="searchQuery"
+          type="search"
+          autocomplete="off"
+          :placeholder="activeTab === 'classes' ? 'Search classes or teachers…' : 'Search staff by name or email…'"
+          class="field h-11 w-full pl-10 pr-3"
+        />
+      </div>
+
+      <div v-if="activeTab === 'classes'" class="segmented self-start sm:self-auto" role="group" aria-label="Filter classes">
+        <button
+          v-for="filter in filters"
           :key="filter.value"
+          type="button"
+          :aria-pressed="activeFilter === filter.value"
+          :class="['segmented-btn', activeFilter === filter.value && 'is-active']"
           @click="activeFilter = filter.value"
-          class="px-3 py-1 text-xs font-semibold rounded-full border transition-colors"
-          :class="activeFilter === filter.value 
-            ? 'bg-[#09033B] text-white border-[#09033B]' 
-            : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'"
         >
           {{ filter.label }}
         </button>
       </div>
     </div>
 
-    <div v-if="activeTab === 'classes'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-      <TransitionGroup name="list">
-        <div 
-          v-for="cls in filteredClasses" 
-          :key="cls.class_name"
-          class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-6 border border-gray-200 group relative"
-        >
-          <div class="flex justify-between items-start mb-4">
-            <div>
-              <h3 class="text-lg font-bold text-gray-900">{{ cls.class_name }}</h3>
-              <p class="text-xs text-gray-500 font-medium mt-1">
-                {{ cls.student_count }} Students Enrolled
-              </p>
-            </div>
-            <div class="p-2 bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors">
-              <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-blue-600" />
-            </div>
+    <!-- Loading Skeleton -->
+    <div v-if="pending" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading classes">
+      <div v-for="n in 6" :key="n" class="card space-y-4 p-5">
+        <div class="flex items-start justify-between">
+          <div class="space-y-2">
+            <div class="skeleton h-5 w-28"></div>
+            <div class="skeleton h-3.5 w-20"></div>
           </div>
-
-          <div class="space-y-4">
-            <div v-if="cls.teacher_name" class="flex items-center justify-between bg-green-50 p-3 rounded-lg border border-green-100">
-              <div class="flex items-center gap-3">
-                <div class="h-8 w-8 rounded-full bg-[#09033B] text-white flex items-center justify-center text-xs font-bold">
-                  {{ cls.teacher_name.charAt(0) }}
-                </div>
-                <div class="flex flex-col">
-                  <span class="text-[10px] text-green-700 font-bold uppercase tracking-wider">Class Teacher</span>
-                  <span class="text-sm font-semibold text-gray-900 truncate max-w-[120px]" :title="cls.teacher_name">
-                    {{ cls.teacher_name }}
-                  </span>
-                </div>
-              </div>
-              
-              <button 
-                @click="removeTeacher(cls.class_name)"
-                :disabled="loadingState[cls.class_name]"
-                class="text-red-400 hover:text-red-600 hover:bg-red-100 rounded p-1 transition-colors disabled:opacity-50"
-                title="Remove Teacher"
-              >
-                <UIcon name="i-heroicons-trash" class="w-4 h-4" />
-              </button>
-            </div>
-
-            <div v-else class="space-y-3">
-              <div class="flex items-center gap-2 text-amber-700 bg-amber-50 px-3 py-2 rounded text-xs font-bold border border-amber-100">
-                <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4" />
-                <span>No Teacher Assigned</span>
-              </div>
-              
-              <div class="relative">
-                <select 
-                  class="block w-full pl-3 pr-10 py-2 text-sm border-gray-300 focus:outline-none focus:ring-[#09033B] focus:border-[#09033B] rounded-md disabled:bg-gray-100 disabled:cursor-wait"
-                  @change="(e) => assignTeacher(cls.class_name, (e.target as HTMLSelectElement).value)"
-                  :disabled="loadingState[cls.class_name]"
-                >
-                  <option value="" disabled selected>Select Teacher...</option>
-                  <option v-for="t in data?.teachers" :key="t.id" :value="t.id">{{ t.full_name }}</option>
-                </select>
-                <div v-if="loadingState[cls.class_name]" class="absolute inset-y-0 right-8 flex items-center">
-                  <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin text-gray-400" />
-                </div>
-              </div>
-            </div>
-          </div>
+          <div class="skeleton h-9 w-9"></div>
         </div>
-      </TransitionGroup>
-
-      <div v-if="filteredClasses.length === 0" class="col-span-full flex flex-col items-center justify-center py-12 text-gray-400">
-        <div class="bg-gray-100 p-4 rounded-full mb-3">
-          <UIcon name="i-heroicons-magnifying-glass" class="w-8 h-8" />
-        </div>
-        <p>No classes match your filter.</p>
-        <button class="mt-2 text-[#09033B] font-medium hover:underline" @click="clearFilters">Clear Filters</button>
+        <div class="skeleton h-14 w-full"></div>
       </div>
     </div>
 
-    <div v-if="activeTab === 'teachers'" class="bg-white shadow-sm rounded-lg overflow-hidden border border-gray-200">
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
-          <tr>
-            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
-            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-          </tr>
-        </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
-          <tr v-for="teacher in data?.teachers" :key="teacher.id" class="hover:bg-gray-50">
-            <td class="px-6 py-4 whitespace-nowrap">
-              <div class="flex items-center">
-                <div class="flex-shrink-0 h-8 w-8 rounded-full bg-gray-200 flex items-center justify-center text-xs font-bold text-gray-600">
-                  {{ teacher.full_name.charAt(0) }}
-                </div>
-                <div class="ml-4">
-                  <div class="text-sm font-medium text-gray-900">{{ teacher.full_name }}</div>
-                </div>
+    <!-- TAB 1: CLASSES -->
+    <section v-else-if="activeTab === 'classes'" aria-label="Class allocations">
+      <div v-if="filteredClasses.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <article
+          v-for="cls in filteredClasses"
+          :key="cls.class_name"
+          class="card flex flex-col justify-between p-5 transition-shadow hover:shadow-md"
+        >
+          <!-- Card Top -->
+          <div class="mb-4 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <NuxtLink
+                :to="`/admin/classes/${encodeURIComponent(cls.class_name)}`"
+                class="group inline-flex items-center gap-1.5 text-lg font-semibold text-gray-900 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded"
+              >
+                <span class="truncate">{{ cls.class_name }}</span>
+                <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </NuxtLink>
+              <p class="mt-0.5 text-xs font-medium text-gray-500">
+                <span class="tabular-nums">{{ Number(cls.student_count || 0) }}</span>
+                {{ Number(cls.student_count || 0) === 1 ? 'student' : 'students' }} enrolled
+              </p>
+            </div>
+
+            <NuxtLink
+              :to="`/admin/classes/${encodeURIComponent(cls.class_name)}`"
+              class="press inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-[var(--brand-50)] px-2.5 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand-100)]"
+            >
+              Roster
+            </NuxtLink>
+          </div>
+
+          <!-- Teacher Assignment Area -->
+          <div v-if="cls.teacher_name" class="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-2.5">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-xs font-bold text-white" aria-hidden="true">
+                {{ initials(cls.teacher_name) }}
               </div>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap">
-              <div class="text-sm text-gray-500">{{ teacher.email }}</div>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap">
-              <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">Teacher</span>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-              <span class="text-green-600">Active</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Class teacher</p>
+                <p class="truncate text-sm font-semibold text-gray-900" :title="cls.teacher_name">
+                  {{ cls.teacher_name }}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              :disabled="loadingState[cls.class_name]"
+              class="icon-btn shrink-0 text-red-600 hover:bg-red-100 hover:text-red-700 disabled:opacity-50"
+              :aria-label="`Remove ${cls.teacher_name} from ${cls.class_name}`"
+              @click="promptRemoveTeacher(cls)"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="icons.trash" />
+              </svg>
+            </button>
+          </div>
+
+          <div v-else class="space-y-2.5">
+            <div class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
+              <svg class="h-4 w-4 shrink-0 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="icons.warn" />
+              </svg>
+              <span>No teacher assigned</span>
+            </div>
+
+            <div class="relative">
+              <label :for="`assign-${cls.class_name}`" class="sr-only">Assign teacher to {{ cls.class_name }}</label>
+              <select
+                :id="`assign-${cls.class_name}`"
+                class="field h-11 w-full pl-3 pr-9 disabled:cursor-wait disabled:bg-gray-100"
+                :disabled="loadingState[cls.class_name]"
+                @change="(e) => assignTeacher(cls.class_name, e.target.value)"
+              >
+                <option value="" disabled selected>Assign a teacher…</option>
+                <option v-for="t in teachers" :key="t.id" :value="t.id">{{ t.full_name }}</option>
+              </select>
+              <div v-if="loadingState[cls.class_name]" class="pointer-events-none absolute inset-y-0 right-8 flex items-center">
+                <svg class="h-4 w-4 animate-spin text-[var(--brand)]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity="0.25" />
+                  <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Empty state -->
+      <div v-else class="card flex flex-col items-center px-6 py-14 text-center">
+        <p class="text-base font-semibold text-gray-900">No matching classes</p>
+        <p class="mt-1 text-sm text-gray-500">Try another search term or clear your filters.</p>
+        <button type="button" class="press mt-4 min-h-[44px] rounded-lg px-4 text-sm font-semibold text-[var(--brand)] underline" @click="clearFilters">
+          Clear filters
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: TEACHERS -->
+    <section v-else aria-label="Staff directory" class="card overflow-hidden">
+      <div v-if="filteredTeachers.length" class="divide-y divide-gray-100">
+        <div
+          v-for="teacher in filteredTeachers"
+          :key="teacher.id"
+          class="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50/80 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+        >
+          <div class="flex min-w-0 items-center gap-3.5">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand-50)] text-xs font-bold text-[var(--brand)]" aria-hidden="true">
+              {{ initials(teacher.full_name) }}
+            </div>
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold text-gray-900">{{ teacher.full_name }}</p>
+              <p class="truncate text-xs text-gray-500">{{ teacher.email }}</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+            <template v-if="teacherClasses(teacher.full_name).length">
+              <NuxtLink
+                v-for="clsName in teacherClasses(teacher.full_name)"
+                :key="clsName"
+                :to="`/admin/classes/${encodeURIComponent(clsName)}`"
+                class="press inline-flex min-h-[32px] items-center rounded-full bg-[var(--brand-50)] px-3 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand-100)]"
+              >
+                {{ clsName }}
+              </NuxtLink>
+            </template>
+            <span v-else class="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600">
+              Available
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="flex flex-col items-center px-6 py-14 text-center">
+        <p class="text-base font-semibold text-gray-900">No matching staff</p>
+        <p class="mt-1 text-sm text-gray-500">Try a different name or email address.</p>
+        <button v-if="searchQuery" type="button" class="press mt-4 min-h-[44px] rounded-lg px-4 text-sm font-semibold text-[var(--brand)] underline" @click="searchQuery = ''">
+          Clear search
+        </button>
+      </div>
+    </section>
+
+    <!-- Remove Teacher Confirmation Modal -->
+    <Teleport to="body">
+      <Transition name="modal">
+        <div v-if="pendingRemoval" class="modal-root" @mousedown.self="pendingRemoval = null">
+          <div class="modal-panel max-w-sm" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" aria-describedby="remove-desc">
+            <div class="p-5 sm:p-6">
+              <h2 id="remove-title" class="text-lg font-semibold text-gray-900">
+                Unassign {{ pendingRemoval.teacher_name }}?
+              </h2>
+              <p id="remove-desc" class="mt-2 text-sm text-gray-600">
+                <strong class="font-semibold">{{ pendingRemoval.class_name }}</strong> will be marked as unassigned until you select another teacher.
+              </p>
+              <div class="mt-6 flex justify-end gap-2">
+                <button type="button" class="press min-h-[44px] rounded-xl px-4 text-sm font-medium text-gray-700 hover:bg-gray-100" @click="pendingRemoval = null">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  :disabled="loadingState[pendingRemoval.class_name]"
+                  class="press min-h-[44px] rounded-xl bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                  @click="confirmRemoveTeacher"
+                >
+                  {{ loadingState[pendingRemoval.class_name] ? 'Removing…' : 'Unassign' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
-<script setup lang="ts">
-// Ensure Admin Layout is used
-definePageMeta({ 
-  layout: 'admin',
-})
+<script setup>
+definePageMeta({ layout: 'admin' })
 
-// Optional OG Image
 defineOgImageComponent('TcadMis', {
   title: 'Admin Dashboard',
   subtitle: 'Overseeing institutional excellence and academic integrity.',
   label: 'Administrator'
 })
 
+const icons = {
+  trash: 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0',
+  warn: 'M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z'
+}
+
+// Safe Toast Fallback
+const toastComposable = useToast ? useToast() : null
+const showToast = toastComposable?.showToast || ((msg) => alert(msg))
+
+// --- State ---
 const activeTab = ref('classes')
 const searchQuery = ref('')
 const activeFilter = ref('all')
-const loadingState = ref<Record<string, boolean>>({})
+const loadingState = ref({})
+const pendingRemoval = ref(null)
 
-// Fetch Data
-const { data, refresh } = await useFetch('/api/admin/dashboard-stats')
-const { showToast } = useToast() // Assuming you have a composable for toasts
+// --- Data ---
+const { data, pending, error, refresh } = await useFetch('/api/admin/dashboard-stats')
 
-// --- FILTERS & COMPUTED LOGIC ---
+const classes = computed(() => data.value?.classes || [])
+const teachers = computed(() => data.value?.teachers || [])
+
+const stats = computed(() => ({
+  totalClasses: classes.value.length,
+  totalTeachers: teachers.value.length,
+  totalStudents: classes.value.reduce((sum, c) => sum + Number(c.student_count || 0), 0),
+  unassignedCount: classes.value.filter((c) => !c.teacher_name).length
+}))
+
+const tabs = computed(() => [
+  { label: 'Classes', value: 'classes', count: stats.value.totalClasses },
+  { label: 'Teachers', value: 'teachers', count: stats.value.totalTeachers }
+])
 
 const filters = [
   { label: 'All', value: 'all' },
@@ -212,97 +364,283 @@ const filters = [
   { label: 'Unassigned', value: 'unassigned' }
 ]
 
-const stats = computed(() => {
-  const classes = data.value?.classes || []
-  return {
-    totalClasses: classes.length,
-    // Fix: Wrap c.student_count in Number() to force math addition
-    totalStudents: classes.reduce((sum: number, c: any) => sum + Number(c.student_count || 0), 0),
-    unassignedCount: classes.filter((c: any) => !c.teacher_name).length
-  }
-})
-
 const filteredClasses = computed(() => {
-  let result = data.value?.classes || []
-
-  // 1. Text Search
-  if (searchQuery.value) {
-    const q = searchQuery.value.toLowerCase()
-    result = result.filter((c: any) => 
-      c.class_name.toLowerCase().includes(q) || 
+  const q = searchQuery.value.trim().toLowerCase()
+  return classes.value.filter((c) => {
+    if (activeFilter.value === 'assigned' && !c.teacher_name) return false
+    if (activeFilter.value === 'unassigned' && c.teacher_name) return false
+    if (!q) return true
+    return (
+      c.class_name.toLowerCase().includes(q) ||
       (c.teacher_name && c.teacher_name.toLowerCase().includes(q))
     )
-  }
-
-  // 2. Status Filter
-  if (activeFilter.value === 'assigned') {
-    result = result.filter((c: any) => c.teacher_name)
-  } else if (activeFilter.value === 'unassigned') {
-    result = result.filter((c: any) => !c.teacher_name)
-  }
-
-  return result
+  })
 })
+
+const teacherClasses = (fullName) =>
+  classes.value
+    .filter((c) => c.teacher_name === fullName)
+    .map((c) => c.class_name)
+
+const filteredTeachers = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return teachers.value
+  return teachers.value.filter((t) => {
+    const assigned = teacherClasses(t.full_name).join(' ').toLowerCase()
+    return (
+      t.full_name.toLowerCase().includes(q) ||
+      (t.email && t.email.toLowerCase().includes(q)) ||
+      assigned.includes(q)
+    )
+  })
+})
+
+// --- Helpers ---
+const initials = (name = '') =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || '?'
 
 const clearFilters = () => {
   searchQuery.value = ''
   activeFilter.value = 'all'
 }
 
-// --- ACTIONS ---
+const jumpToUnassigned = () => {
+  activeTab.value = 'classes'
+  activeFilter.value = stats.value.unassignedCount > 0 ? 'unassigned' : 'all'
+}
 
-const assignTeacher = async (className: string, teacherId: string) => {
+// --- Actions ---
+const assignTeacher = async (className, teacherId) => {
   if (!teacherId) return
   loadingState.value[className] = true
-  
   try {
-    const res: any = await $fetch('/api/admin/assign-class', {
+    const res = await $fetch('/api/admin/assign-class', {
       method: 'POST',
       body: { className, teacherId, action: 'assign' }
     })
     await refresh()
-    showToast(res.message, 'success')
-  } catch (err: any) {
+    showToast(res.message || 'Teacher assigned', 'success')
+  } catch (err) {
     showToast(err.data?.message || 'Assignment failed', 'error')
-    // Refresh to reset the select dropdown visually if failed
     await refresh()
   } finally {
     loadingState.value[className] = false
   }
 }
 
-const removeTeacher = async (className: string) => {
-  if (!confirm(`Are you sure you want to remove the teacher from ${className}?`)) return
-  
+const promptRemoveTeacher = (cls) => {
+  pendingRemoval.value = cls
+}
+
+const confirmRemoveTeacher = async () => {
+  if (!pendingRemoval.value) return
+  const className = pendingRemoval.value.class_name
   loadingState.value[className] = true
   try {
     await $fetch('/api/admin/assign-class', {
       method: 'POST',
       body: { className, action: 'remove' }
     })
+    pendingRemoval.value = null
     await refresh()
-    showToast('Teacher unassigned successfully', 'success')
-  } catch (err: any) {
+    showToast('Teacher unassigned', 'success')
+  } catch {
     showToast('Failed to remove teacher', 'error')
   } finally {
     loadingState.value[className] = false
   }
 }
+
+// --- Modal Accessibility ---
+watch(pendingRemoval, (open) => {
+  if (typeof document !== 'undefined') document.body.style.overflow = open ? 'hidden' : ''
+})
+
+const onKeydown = (e) => {
+  if (e.key === 'Escape' && pendingRemoval.value) pendingRemoval.value = null
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  if (typeof document !== 'undefined') document.body.style.overflow = ''
+})
 </script>
 
 <style scoped>
-/* List Transition for smoother filtering */
-.list-move,
-.list-enter-active,
-.list-leave-active {
-  transition: all 0.3s ease;
+/* ---------- Tokens ---------- */
+.dashboard-page {
+  --brand: #09033b;
+  --brand-hover: #170e63;
+  --brand-50: #f2f1fa;
+  --brand-100: #e4e2f5;
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
 }
-.list-enter-from,
-.list-leave-to {
-  opacity: 0;
-  transform: translateY(10px);
+
+.display {
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
 }
-.list-leave-active {
-  position: absolute;
+
+.card {
+  border-radius: 1rem;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+/* ---------- KPI Tiles ---------- */
+.stat-card {
+  border-radius: 1rem;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  padding: 1rem 1.125rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+.stat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+.stat-value {
+  margin-top: 0.25rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Press & Icon Buttons ---------- */
+.press {
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
+}
+.press:active:not(:disabled) { transform: scale(0.97); }
+
+.icon-btn {
+  display: inline-flex;
+  height: 2.5rem;
+  width: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.65rem;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 100ms ease-out;
+}
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* ---------- Inputs & Segmented Control ---------- */
+.field {
+  border-radius: 0.75rem;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  font-size: 0.875rem;
+  color: #111827;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.field::placeholder { color: #6b7280; }
+.field:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgb(9 3 59 / 0.15);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  border-radius: 0.75rem;
+  background: #eceef2;
+  padding: 3px;
+}
+.segmented-btn {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  border-radius: 0.6rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #4b5563;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-out), color 150ms ease-out, box-shadow 180ms var(--ease-out);
+}
+.segmented-btn:hover { color: var(--brand); }
+.segmented-btn.is-active {
+  background: #fff;
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.segmented-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* ---------- Skeleton ---------- */
+.skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(100deg, #eceef2 30%, #f7f8fa 50%, #eceef2 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -80% 0; }
+}
+
+/* ---------- Modal ---------- */
+.modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(9 3 59 / 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.modal-panel {
+  width: 100%;
+  max-width: 28rem;
+  overflow: hidden;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: #fff;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 640px) {
+  .modal-root { align-items: center; padding: 1rem; }
+  .modal-panel { border-radius: 1.25rem; padding-bottom: 0; }
+}
+.modal-enter-active { transition: opacity 220ms ease-out; }
+.modal-enter-active .modal-panel { transition: transform 380ms var(--ease-out), opacity 220ms ease-out; }
+.modal-leave-active { transition: opacity 180ms ease-out; }
+.modal-leave-active .modal-panel { transition: transform 240ms var(--ease-out), opacity 180ms ease-out; }
+.modal-enter-from, .modal-leave-to { opacity: 0; }
+.modal-enter-from .modal-panel, .modal-leave-to .modal-panel { opacity: 0; transform: translateY(28px) scale(0.98); }
+
+/* ---------- Accessibility preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  .press:active:not(:disabled), .icon-btn:active { transform: none; }
+  .modal-enter-active, .modal-leave-active,
+  .modal-enter-active .modal-panel, .modal-leave-active .modal-panel { transition: opacity 150ms ease; }
+  .modal-enter-from .modal-panel, .modal-leave-to .modal-panel { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .modal-root { background: rgb(9 3 59 / 0.75); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .card, .stat-card { border-color: #6b7280; }
 }
 </style>

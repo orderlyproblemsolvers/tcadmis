@@ -45,6 +45,26 @@ export default defineEventHandler(async (event) => {
     }
 
     // ----------------------------------------------------------------------
+    // 2B. BULK MOVE CLASS ACTION
+    // Promotes or moves multiple students to a different class level at once
+    // ----------------------------------------------------------------------
+    if (body.action === 'bulk_move') {
+      if (!Array.isArray(body.ids) || body.ids.length === 0 || !body.new_class) {
+        throw createError({ statusCode: 400, message: 'Student IDs and New Class are required' })
+      }
+
+      const placeholders = body.ids.map(() => '?').join(', ')
+      const query = `UPDATE students SET class_level = ? WHERE id IN (${placeholders})`
+      
+      await conn.execute(query, [body.new_class, ...body.ids])
+      
+      return { 
+        success: true, 
+        message: `${body.ids.length} student(s) moved to ${body.new_class}` 
+      }
+    }
+
+    // ----------------------------------------------------------------------
     // 3. CREATE STUDENT ACTION
     // Registers a new student profile with full details
     // ----------------------------------------------------------------------
@@ -134,7 +154,7 @@ export default defineEventHandler(async (event) => {
       return { success: true, message: 'Student profile updated successfully' }
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Student Manage Error:', error)
     throw createError({ 
       statusCode: error.statusCode || 500, 

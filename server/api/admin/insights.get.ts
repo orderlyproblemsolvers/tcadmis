@@ -4,7 +4,7 @@ import { defineEventHandler, createError, getQuery } from 'h3'
 // HELPERS
 // ---------------------------------------------------------
 
-function getPreviousTerm(term: string, session: string): { term: string; session: string } | null {
+function getPreviousTerm(term, session) {
   if (term === '2nd Term') return { term: '1st Term', session }
   if (term === '3rd Term') return { term: '2nd Term', session }
   if (term === '1st Term') {
@@ -17,10 +17,10 @@ function getPreviousTerm(term: string, session: string): { term: string; session
 // ---------------------------------------------------------
 // 1. THE CORE DATA FETCHER
 // ---------------------------------------------------------
-async function fetchInsightsData(sessionVal: string, termVal: string, classVal: string) {
+async function fetchInsightsData(sessionVal, termVal, classVal) {
   const conn = useDb()
 
-  const getRows = (result: any) => {
+  const getRows = (result) => {
     if (Array.isArray(result)) return result
     if (result && result.rows) return result.rows
     if (result && typeof result === 'object') return [result]
@@ -36,10 +36,10 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
 
   // --- Dynamic filters ---
   let arWhere = `ar.session = ? AND ar.term = ?`
-  let arParams: any[] = [sessionVal, termVal]
+  const arParams = [sessionVal, termVal]
 
   let studentWhere = `1=1`
-  let studentParams: any[] = []
+  const studentParams = []
 
   if (classVal !== 'All') {
     arWhere += ` AND ar.class_level = ?`
@@ -51,17 +51,17 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
   // --- Term-over-term setup ---
   const prevTerm = getPreviousTerm(termVal, sessionVal)
 
-  const termCompareParams: any[] = prevTerm
+  const termCompareParams = prevTerm
     ? [
-        termVal, sessionVal,          
-        prevTerm.term, prevTerm.session, 
-        termVal, sessionVal,          
-        prevTerm.term, prevTerm.session, 
+        termVal, sessionVal,
+        prevTerm.term, prevTerm.session,
+        termVal, sessionVal,
+        prevTerm.term, prevTerm.session,
         ...(classVal !== 'All' ? [classVal] : []),
       ]
     : []
 
-  const termCompareByClassParams: any[] = prevTerm
+  const termCompareByClassParams = prevTerm
     ? [
         termVal, sessionVal,
         prevTerm.term, prevTerm.session,
@@ -69,41 +69,26 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
         prevTerm.term, prevTerm.session,
         ...(classVal !== 'All' ? [classVal] : []),
       ]
-    : arParams 
+    : arParams
 
   // ---------------------------------------------------------
-  // SINGLE Promise.all 
+  // SINGLE Promise.all (8 queries — removed redundant counts)
   // ---------------------------------------------------------
   const [
-    studentsRes,
     teachersRes,
-    failingRes,
-    termCompareRes,        
+    termCompareRes,
     genderResult,
-    classCompareResult,    
-    subResult,             
+    classCompareResult,
+    subResult,
     gradeResult,
     riskResult,
     bestResult,
   ] = await Promise.all([
 
-    // 1. Total students
-    conn.execute(
-      `SELECT COUNT(*) as count FROM students WHERE ${studentWhere}`,
-      studentParams
-    ),
-
-    // 2. Total teachers
+    // 1. Total teachers
     conn.execute(`SELECT COUNT(*) as count FROM users WHERE role = 'teacher'`),
 
-    // 3. Failing subject entries
-    conn.execute(
-      `SELECT COUNT(*) as count FROM academic_records ar
-       WHERE ${arWhere} AND ${CALC_TOTAL} < 60 AND ${CALC_TOTAL} > 0`,
-      arParams
-    ),
-
-    // 4. Overall term-over-term
+    // 2. Overall term-over-term
     prevTerm
       ? conn.execute(
           `SELECT
@@ -120,7 +105,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
         )
       : Promise.resolve(null),
 
-    // 5. Gender distribution
+    // 3. Gender distribution (also provides total_students)
     conn.execute(
       `SELECT
          CASE
@@ -135,7 +120,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
       studentParams
     ),
 
-    // 6. Class performance with previous term comparison
+    // 4. Class performance with previous term comparison
     prevTerm
       ? conn.execute(
           `SELECT
@@ -163,7 +148,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
           arParams
         ),
 
-    // 7. ENHANCED: Subject performance + pass/fail rate + MIN/MAX
+    // 5. Subject performance + pass/fail rate + MIN/MAX
     conn.execute(
       `SELECT
          ar.subject,
@@ -180,7 +165,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
       arParams
     ),
 
-    // 8. Grade distribution
+    // 6. Grade distribution (also provides failing_records via 'FAIL' band)
     conn.execute(
       `SELECT
          CASE
@@ -203,7 +188,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
       arParams
     ),
 
-    // 9. At-risk students
+    // 7. At-risk students
     conn.execute(
       `SELECT s.id AS student_id, s.first_name, s.last_name, ar.class_level,
          ROUND(AVG(${CALC_TOTAL}), 1) AS term_average
@@ -216,7 +201,7 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
       arParams
     ),
 
-    // 10. Best performers
+    // 8. Best performers
     conn.execute(
       `SELECT s.id AS student_id, s.first_name, s.last_name, ar.class_level,
          ROUND(AVG(${CALC_TOTAL}), 1) AS term_average
@@ -229,65 +214,76 @@ async function fetchInsightsData(sessionVal: string, termVal: string, classVal: 
     ),
   ])
 
+  // Derive gender + total_students without a second students scan
+  const gender = getRows(genderResult).map((r) => ({
+    gender: r.gender_normalized,
+    count: Number(r.count),
+  }))
+  const totalStudents = gender.reduce((sum, g) => sum + g.count, 0)
+
+  // Derive gradeDistribution + failing_records without a second academic_records scan
+  const gradeDistribution = getRows(gradeResult)
+  const failingRecords = Number(
+    gradeDistribution.find((g) => g.grade_band === 'FAIL')?.count || 0
+  )
+
   // Term-over-term delta
   const termCompareRow = termCompareRes ? getRows(termCompareRes)[0] : null
   const currentAvg = termCompareRow ? Number(termCompareRow.current_avg) : null
-  const prevAvg    = termCompareRow ? Number(termCompareRow.prev_avg)    : null
-  const delta      = (currentAvg !== null && prevAvg !== null && prevAvg > 0)
-    ? Number((currentAvg - prevAvg).toFixed(1))
-    : null
+  const prevAvg = termCompareRow ? Number(termCompareRow.prev_avg) : null
+  const delta =
+    currentAvg !== null && prevAvg !== null && prevAvg > 0
+      ? Number((currentAvg - prevAvg).toFixed(1))
+      : null
 
   return {
     stats: {
-      total_students:  Number(getRows(studentsRes)[0]?.count   || 0),
-      total_teachers:  Number(getRows(teachersRes)[0]?.count   || 0),
-      failing_records: Number(getRows(failingRes)[0]?.count    || 0),
+      total_students: totalStudents,
+      total_teachers: Number(getRows(teachersRes)[0]?.count || 0),
+      failing_records: failingRecords,
     },
 
     termOverTerm: {
       current_avg: currentAvg,
-      prev_avg:    prevAvg,
+      prev_avg: prevAvg,
       delta,
-      prev_term:   prevTerm?.term    ?? null,
+      prev_term: prevTerm?.term ?? null,
       prev_session: prevTerm?.session ?? null,
     },
 
-    gender: getRows(genderResult).map((r: any) => ({
-      gender: r.gender_normalized,
-      count:  Number(r.count),
+    gender,
+
+    classPerformance: getRows(classCompareResult).map((r) => ({
+      class_level: r.class_level,
+      current_avg: Number(r.current_avg ?? 0),
+      prev_avg: r.prev_avg !== null ? Number(r.prev_avg) : null,
+      avg_score: Number(r.current_avg ?? 0),
     })),
 
-    classPerformance: getRows(classCompareResult).map((r: any) => ({
-      class_level:  r.class_level,
-      current_avg:  Number(r.current_avg  ?? 0),
-      prev_avg:     r.prev_avg !== null ? Number(r.prev_avg) : null,
-      avg_score:    Number(r.current_avg  ?? 0),
-    })),
-
-    subjectPerformance: getRows(subResult).map((r: any) => ({
-      subject:       r.subject,
-      avg_score:     Number(r.avg_score),
-      highest_score: Number(r.max_score), // NEW
-      lowest_score:  Number(r.min_score), // NEW
-      pass_rate:     Number(r.pass_rate),
-      pass_count:    Number(r.pass_count),
-      fail_count:    Number(r.total_entries) - Number(r.pass_count),
+    subjectPerformance: getRows(subResult).map((r) => ({
+      subject: r.subject,
+      avg_score: Number(r.avg_score),
+      highest_score: Number(r.max_score),
+      lowest_score: Number(r.min_score),
+      pass_rate: Number(r.pass_rate),
+      pass_count: Number(r.pass_count),
+      fail_count: Number(r.total_entries) - Number(r.pass_count),
       total_entries: Number(r.total_entries),
     })),
 
-    gradeDistribution: getRows(gradeResult),
-    atRisk:            getRows(riskResult),
-    bestPerformers:    getRows(bestResult),
+    gradeDistribution,
+    atRisk: getRows(riskResult),
+    bestPerformers: getRows(bestResult),
   }
 }
 
 // ---------------------------------------------------------
-// 2. CACHED WRAPPER 
+// 2. CACHED WRAPPER
 // ---------------------------------------------------------
 const getCachedInsights = defineCachedFunction(fetchInsightsData, {
   maxAge: 60 * 5,
   name: 'school-insights',
-  getKey: (s: string, t: string, c: string) => `${s}-${t}-${c}`,
+  getKey: (s, t, c) => `${s}-${t}-${c}`.replace(/[^a-zA-Z0-9-]/g, '_'),
 })
 
 // ---------------------------------------------------------
@@ -299,18 +295,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Unauthorized' })
   }
 
-  const query      = getQuery(event)
-  const sessionVal = (query.session     as string) || '2025/2026'
-  const termVal    = (query.term        as string) || '1st Term'
-  const classVal   = (query.class_level as string) || 'All'
-  const isRefresh  = query.refresh === 'true'
+  const query = getQuery(event)
+  const sessionVal = query.session || '2025/2026'
+  const termVal = query.term || '1st Term'
+  const classVal = query.class_level || 'All'
+  const isRefresh = query.refresh === 'true'
 
   try {
     if (isRefresh) {
       return await fetchInsightsData(sessionVal, termVal, classVal)
     }
     return await getCachedInsights(sessionVal, termVal, classVal)
-  } catch (error: any) {
-    throw createError({ statusCode: 500, message: 'Failed to generate insights' })
+  } catch (error) {
+    throw createError({
+      statusCode: error.statusCode || 500,
+      message: error.message || 'Failed to generate insights',
+    })
   }
 })
